@@ -96,9 +96,20 @@ def main():
     scope.add_argument("--all", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    with urllib.request.urlopen(CATALOGUE, timeout=15) as result:
-        catalogue = json.load(result)
-    known = {int(row["id"]) for row in catalogue["items"] if row.get("torrent")}
+    index_file = Path(__file__).with_name("ps5-seed-hashes.json")
+    hashes = {}
+    if index_file.exists():
+        for key, value in json.loads(index_file.read_text(encoding="utf-8")).items():
+            if key.isdigit() and isinstance(value, str) and len(value) == 40:
+                try:
+                    hashes[int(key)] = bytes.fromhex(value)
+                except ValueError:
+                    continue
+        known = set(hashes)
+    else:
+        with urllib.request.urlopen(CATALOGUE, timeout=15) as result:
+            catalogue = json.load(result)
+        known = {int(row["id"]) for row in catalogue["items"] if row.get("torrent")}
     ids = sorted(known) if args.all else list(dict.fromkeys(args.ids))
     if any(game_id not in known for game_id in ids):
         parser.error("Provide IDs from the existing PS5 catalogue")
@@ -117,7 +128,7 @@ def main():
     def measure(game_id):
         try:
             with concurrent.futures.ThreadPoolExecutor(max_workers=8) as probes:
-                seeds, samples = estimate(info_hash(game_id), endpoints, probes)
+                seeds, samples = estimate(hashes.get(game_id) or info_hash(game_id), endpoints, probes)
             print(game_id, "estimate:", seeds, "sampling nodes:", samples, flush=True)
             if seeds is not None:
                 return game_id, {"seeds": seeds, "checkedAt": datetime.datetime.now(datetime.UTC).isoformat()}
