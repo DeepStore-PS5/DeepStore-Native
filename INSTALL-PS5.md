@@ -1,36 +1,28 @@
-# Instalar e testar a DeepStore Native na PS5
+# Build and test DeepStore Native on PS5
 
-A DeepStore é uma aplicação homebrew experimental. Estas instruções partem de uma PS5 que já consegue iniciar aplicações homebrew. Para o primeiro teste, usa a compilação sem rede e o catálogo de demonstração.
+This guide assumes your console already has a working homebrew environment. Start with the offline demo build.
 
-## 1. Compilar no computador
+## Build on Linux
 
-Usa Linux e instala as ferramentas base pedidas pelo script de compilação. O script prepara a ferramenta e a base do projeto a partir das dependências indicadas no código e valida a existência de eboot.bin e sce_sys/param.json no resultado.
-
-1. Obtém o código e entra na pasta do repositório.
-2. Escolhe um identificador PPSA de desenvolvimento que não esteja já usado na tua instalação. Substitui PPSAxxxxx pelo identificador escolhido.
-3. Executa:
+Install Git, Make, Python 3 and the toolchain prerequisites documented by the pinned PS5 native app boilerplate. Clone this repository, then replace PPSAxxxxx with an unused development title ID.
 
 ```sh
 bash build-ps5.sh PPSAxxxxx
 ```
 
-O ZIP é criado ao lado do script. As opções HTTPS e BitTorrent requerem bibliotecas compiladas para a consola. Consulta o guia técnico para as variáveis e dependências destas compilações.
+The script writes a ZIP next to itself and checks that it contains eboot.bin and sce_sys/param.json. For optional networking dependencies, see the [technical guide](README-TECH.md).
 
-## 2. Copiar a app
+## Copy and launch
 
-1. Extrai o ZIP no computador e confirma que a pasta da aplicação contém eboot.bin e sce_sys/param.json.
-2. Copia a pasta PPSAxxxxx inteira para a localização de homebrew configurada no ambiente da consola. Se esse ambiente já usar /data/homebrew como diretório de aplicações, o resultado fica em /data/homebrew/PPSAxxxxx.
-3. Atualiza a lista de aplicações ou regista a pasta através do gestor homebrew que já utilizas. Abre a DeepStore a partir desse gestor.
+1. Extract the ZIP and keep the entire PPSA folder.
+2. Copy the folder into the application directory configured in your existing homebrew manager. If it uses /data/homebrew, the resulting path is /data/homebrew/PPSAxxxxx.
+3. Refresh the application list or register the folder in that manager, then launch DeepStore Native.
 
-A localização e a descoberta da app dependem da configuração já existente na consola. Se a app não aparecer, confirma primeiro a estrutura da pasta e que o identificador coincide com o que aparece em sce_sys/param.json.
+## Verify the demo
 
-## 3. Fazer o primeiro teste
+- Choose a language and restart to check that the choice persists.
+- Browse with the directional pad, open a listing with Cross and search with Square.
+- Open Options with L3 and check the internal resolution and the storage picker.
+- Try a USB device if available and report the model, firmware, app commit and observed results in GitHub Issues.
 
-- Arranca a app e escolhe um idioma. Fecha e volta a abrir para confirmar que a escolha foi guardada.
-- Navega pelas capas com o direcional e abre uma ficha com Cruz.
-- Abre a pesquisa com Quadrado, escreve com o comando e confirma com OPTIONS.
-- Abre Opções com L3. Verifica a resolução indicada. Usa Triângulo para alternar o som.
-- Liga uma unidade USB e confirma se aparece no navegador de armazenamento. Usa ficheiros de teste próprios para validar escrita e transferências.
-- Partilha o resultado nas Issues com o modelo da consola, firmware, resolução, commit e passos. Oculta dados pessoais, credenciais e códigos de emparelhamento.
-
-O teste Windows valida a interface. O arranque, o desempenho 4K e os módulos de rede precisam de validação numa PS5 física.
+The Windows preview has passed its navigation smoke test. PS5 launch, 4K performance and end-to-end transfers still need confirmation on hardware.
