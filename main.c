@@ -66,22 +66,41 @@ static int glyph_index(unsigned code)
     return '?' - 32;
 }
 
-static void label(SDL_Renderer *renderer, SDL_Texture *font, int x, int y, const char *text, int scale)
+static const Uint8 font_widths[]={
+#include "font-widths.inc"
+};
+
+static int next_glyph(const unsigned char **cursor)
 {
-    for (const unsigned char *p = (const unsigned char *)text; *p; ++p) {
-        unsigned code=*p;
-        if((code&0xe0)==0xc0 && (p[1]&0xc0)==0x80)
-            code=((code&0x1f)<<6)|(*++p&0x3f);
-        else if((code&0xf0)==0xe0 && (p[1]&0xc0)==0x80 && (p[2]&0xc0)==0x80){
-            code=((code&0xf)<<12)|((p[1]&0x3f)<<6)|(p[2]&0x3f);
-            p+=2;
-        }
-        int index=glyph_index(code);
-        SDL_Rect src = {index % 16 * GLYPH_W * FONT_SCALE, index / 16 * GLYPH_H * FONT_SCALE,
-                        GLYPH_W * FONT_SCALE, GLYPH_H * FONT_SCALE};
-        SDL_Rect dst = {x, y, GLYPH_W * scale, GLYPH_H * scale};
-        SDL_RenderCopy(renderer, font, &src, &dst);
-        x += dst.w;
+    const unsigned char *p=*cursor;
+    unsigned code=*p++;
+    if((code&0xe0)==0xc0 && (*p&0xc0)==0x80)
+        code=((code&0x1f)<<6)|(*p++&0x3f);
+    else if((code&0xf0)==0xe0 && (p[0]&0xc0)==0x80 && (p[1]&0xc0)==0x80){
+        code=((code&0xf)<<12)|((p[0]&0x3f)<<6)|(p[1]&0x3f);
+        p+=2;
+    }
+    *cursor=p;
+    return glyph_index(code);
+}
+
+static int text_width(const char *text,int scale)
+{
+    int width=0;
+    for(const unsigned char *p=(const unsigned char *)text;*p;)
+        width+=(font_widths[next_glyph(&p)]*scale+3)/4;
+    return width;
+}
+
+static void label(SDL_Renderer *renderer,SDL_Texture *font,int x,int y,const char *text,int scale)
+{
+    for(const unsigned char *p=(const unsigned char *)text;*p;){
+        int index=next_glyph(&p);
+        int advance=(font_widths[index]*scale+3)/4;
+        SDL_Rect src={index%16*40,index/16*68,40,68};
+        SDL_Rect dst={x+(advance-10*scale)/2,y,10*scale,17*scale};
+        SDL_RenderCopy(renderer,font,&src,&dst);
+        x+=advance;
     }
 }
 
@@ -156,7 +175,7 @@ static void cover_art(SDL_Renderer *renderer,SDL_Texture *texture,SDL_Rect sourc
     SDL_Vertex vertices[POINTS+1];
     int indices[POINTS*3],width,height;
     if(SDL_QueryTexture(texture,NULL,NULL,&width,&height)!=0 || target.w<2 || target.h<2)return;
-    const float radius=SDL_min(7.0f,SDL_min(target.w,target.h)/4.0f);
+    const float radius=SDL_min(11.0f,SDL_min(target.w,target.h)/4.0f);
     const SDL_Color white={255,255,255,255};
     vertices[0]=(SDL_Vertex){{target.x+target.w/2.0f,target.y+target.h/2.0f},white,
                              {(source.x+source.w/2.0f)/width,(source.y+source.h/2.0f)/height}};
@@ -215,6 +234,17 @@ static void cover(SDL_Renderer *renderer,SDL_Texture *font,SDL_Texture *atlas,in
     }
     SDL_Rect clip={artIndex%8*TILE_W+(TILE_W-width)/2,artIndex/8*TILE_H+(TILE_H-height)/2,width,height};
     if(!atlas)return;
+    const char *type=catalog[index].type;
+    if(!SDL_strcasecmp(type,"Apps") || !SDL_strcasecmp(type,"Ferramentas") ||
+       !SDL_strcasecmp(type,"Emuladores")){
+        int side=SDL_min(destination.w,destination.h);
+        int crop=SDL_min(clip.w,clip.h);
+        clip=(SDL_Rect){clip.x+(clip.w-crop)/2,clip.y+(clip.h-crop)/2,crop,crop};
+        SDL_Rect square={destination.x+(destination.w-side)/2,
+            destination.y+(destination.h-side)/2,side,side};
+        cover_art(renderer,atlas,clip,square);
+        return;
+    }
     SDL_Rect fitted=destination;
     if(destination.w*clip.h>destination.h*clip.w){
         fitted.w=destination.h*clip.w/clip.h;
@@ -297,7 +327,7 @@ static void hint(SDL_Renderer *renderer,SDL_Texture *font,int x,int y,char symbo
         stroke(renderer,cx+6,cy-6,cx-6,cy+6,ink);
     }else if(symbol=='L'||symbol=='l'||symbol=='r'){
         const char *button=symbol=='L'?"L3":symbol=='l'?"L1":"R1";
-        text(renderer,font,cx-10,cy-8,button,1,ink.r,ink.g,ink.b);
+        text(renderer,font,cx-text_width(button,1)/2,cy-8,button,1,ink.r,ink.g,ink.b);
     }else if(symbol=='T'){
         stroke(renderer,cx,cy-8,cx-8,cy+6,ink);
         stroke(renderer,cx-8,cy+6,cx+8,cy+6,ink);
@@ -306,7 +336,7 @@ static void hint(SDL_Renderer *renderer,SDL_Texture *font,int x,int y,char symbo
         fill(renderer,cx-2,cy-7,5,15,ink.r,ink.g,ink.b);
         fill(renderer,cx-7,cy-2,15,5,ink.r,ink.g,ink.b);
     }
-    text(renderer,font,x+39,y+4,name,1,213,201,234);
+    text(renderer,font,x+37,cy-8,name,1,213,201,234);
 }
 
 static void paragraph(SDL_Renderer *renderer,SDL_Texture *font,const char *value,
@@ -319,7 +349,11 @@ static void paragraph(SDL_Renderer *renderer,SDL_Texture *font,const char *value
         size_t length=remaining<columns?remaining:columns;
         if(length<remaining){
             while(length&&value[length]!=' ')--length;
-            if(!length)length=columns;
+            if(!length){
+                length=columns;
+                while(length && ((unsigned char)value[length]&0xC0)==0x80)--length;
+                if(!length)length=columns;
+            }
         }
         memcpy(line,value,length);
         line[length]=0;
@@ -680,24 +714,10 @@ static const SDL_Rect banner_action={48,282,149,35};
 
 static void headline(SDL_Renderer *renderer,SDL_Texture *font,int x,int y,const char *value,int scale)
 {
-    static const Uint8 widths[]={
-#include "font-widths.inc"
-    };
+    value=tr(value);
+    while(scale>1 && text_width(value,scale)>520)--scale;
     SDL_SetTextureColorMod(font,249,247,251);
-    int units=0;
-    for(const unsigned char *p=(const unsigned char *)value;*p;p++){
-        int i=*p>=32&&*p<=126?*p-32:'?'-32;
-        units+=widths[i];
-    }
-    while(scale>1 && units*scale/4>520)--scale;
-    for(const unsigned char *p=(const unsigned char *)value;*p;p++){
-        int i=*p>=32&&*p<=126?*p-32:'?'-32;
-        int advance=widths[i]*scale/4;
-        SDL_Rect src={i%16*40,i/16*68,40,68};
-        SDL_Rect dst={x+(advance-10*scale)/2,y,10*scale,17*scale};
-        SDL_RenderCopy(renderer,font,&src,&dst);
-        x+=advance;
-    }
+    label(renderer,font,x,y,value,scale);
 }
 
 static void pill_outline(SDL_Renderer *renderer,SDL_Rect rect,SDL_Color color)
@@ -780,7 +800,17 @@ static void selected_banner(SDL_Renderer *renderer,SDL_Texture *font,SDL_Texture
                 SDL_RenderCopy(renderer,page_art,&crop,&background);
             }
         }
-        if(index>=0)cover(renderer,font,covers,index,(SDL_Rect){850,69,235,264});
+        if(index>=0 && index<first_ps5){
+            const float phase=(float)(now%10000)/10000.0f;
+            const float drift=reduced_motion?0.5f:ease(phase<0.5f?phase*2:(1-phase)*2);
+            int x=812+slide+(int)(12*drift),y=76-(int)(9*drift);
+            for(int ring=0;ring<4;ring++)
+                disk(renderer,x+105,y+105,136-ring*10,
+                     (SDL_Color){29+ring*4,21+ring*3,52+ring*7,255});
+            cover(renderer,font,covers,index,(SDL_Rect){x,y,210,210});
+        }else if(index>=0){
+            cover(renderer,font,covers,index,(SDL_Rect){850,69,235,264});
+        }
     }
     SDL_RenderSetClipRect(renderer,NULL);
     SDL_SetRenderDrawBlendMode(renderer,SDL_BLENDMODE_BLEND);
@@ -800,7 +830,7 @@ static void selected_banner(SDL_Renderer *renderer,SDL_Texture *font,SDL_Texture
     SDL_RenderGeometry(renderer,NULL,fade_left,4,indices,6);
     SDL_RenderGeometry(renderer,NULL,fade_bottom,4,indices,6);
     SDL_SetRenderDrawBlendMode(renderer,SDL_BLENDMODE_NONE);
-    fill(renderer,48,105,24,2,245,82,92);
+    fill(renderer,48,105,24,2,186,157,255);
     if(index<0){
         text(renderer,font,48,126,"Explorar o catalogo",2,244,246,251);
         return;
@@ -837,7 +867,6 @@ static void draw(SDL_Renderer *renderer,SDL_Texture *font,SDL_Texture *hero,SDL_
     SDL_RenderFillRect(renderer,&(SDL_Rect){0,0,WIDTH,59});
     SDL_SetRenderDrawBlendMode(renderer,SDL_BLENDMODE_NONE);
     SDL_RenderCopy(renderer,brand,NULL,&(SDL_Rect){28,15,154,28});
-    if(detail)text(renderer,font,209,20,"Ficha do projeto",1,152,165,184);
 
     if(detail){
         int index=visible[cursor];
@@ -890,11 +919,11 @@ static void draw(SDL_Renderer *renderer,SDL_Texture *font,SDL_Texture *hero,SDL_
             text(renderer,font,48,156,"Ate 5 transferencias simultaneas",1,177,166,200);
         }
         for(int i=0,x=194;i<(int)(sizeof(sections)/sizeof(sections[0]));i++){
-            int width=(int)strlen(sections[i])*10+15;
+            const int width=text_width(tr(sections[i]),1)+22;
             if(i==section){
                 pill_outline(renderer,(SDL_Rect){x,14,width,31},(SDL_Color){246,242,252,130});
             }
-            text(renderer,font,x+7,20,sections[i],1,i==section?252:219,i==section?247:213,i==section?255:228);
+            text(renderer,font,x+11,21,sections[i],1,i==section?252:219,i==section?247:213,i==section?255:228);
             x+=width+5;
         }
         if(section==TORRENT_SECTION){
@@ -929,7 +958,7 @@ static void draw(SDL_Renderer *renderer,SDL_Texture *font,SDL_Texture *hero,SDL_
                 card.y-=lift;
                 cover(renderer,font,atlas,visible[i],(SDL_Rect){card.x+4,card.y+1,card.w-8,172});
                 if(focus>0)translucent_pill(renderer,(SDL_Rect){card.x+48,card.y+175,50,4},
-                    (SDL_Color){245,82,92,(Uint8)(255*focus)});
+                    (SDL_Color){186,157,255,(Uint8)(255*focus)});
             }
             if(!total)text(renderer,font,48,423,"Sem resultados. Abre a pesquisa para mudar o termo.",1,220,211,236);
         }
