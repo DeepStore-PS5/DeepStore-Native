@@ -1,0 +1,36 @@
+name: Refresh PS5 seed estimates
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      full_catalogue:
+        description: Refresh the full catalogue instead of three test titles
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: ps5-seed-estimates
+  cancel-in-progress: false
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install torrent metadata parser
+        run: sudo apt-get update && sudo apt-get install -y python3-libtorrent
+      - name: Sample the DHT
+        if: github.event_name == 'schedule' || inputs.full_catalogue
+        run: python3 collect-store-seeds.py --all --output ps5-seeds.json
+      - name: Sample three test titles
+        if: github.event_name == 'workflow_dispatch' && !inputs.full_catalogue
+        run: python3 collect-store-seeds.py --ids 22642 22283 22641 --output ps5-seeds.json
+      - name: Publish updated readings
+        run: |
+          git add -- ps5-seeds.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='DeepStore seed estimates' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh PS5 seed estimates'
+          git pull --rebase
+          git push
