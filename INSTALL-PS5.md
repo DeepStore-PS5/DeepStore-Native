@@ -1,28 +1,43 @@
-# Build and test DeepStore Native on PS5
+# Install DeepStore Native on PS5
 
-This guide assumes your console already has a working homebrew environment. Start with the offline demo build.
+Start with the offline development build. Both methods require a working PS5 homebrew environment. The image method also requires an active, compatible ShadowMount+ setup.
 
-## Build on Linux
+## Build the offline app on Ubuntu
 
-Install Git, Make, Python 3 and the toolchain prerequisites documented by the pinned PS5 native app boilerplate. Clone this repository, then replace PPSAxxxxx with an unused development title ID.
+Install Git, Make, Python 3 and the prerequisites for the PS5 toolchain referenced by the build script. From the repository root, run:
 
-```sh
-bash build-ps5.sh PPSAxxxxx
+```bash
+bash build-ps5.sh PPSA99997
+python3 -m zipfile -e DeepStore-PPSA99997.zip build-usb
 ```
 
-The script writes a ZIP next to itself and checks that it contains eboot.bin and sce_sys/param.json. For optional networking dependencies, see the [technical guide](README-TECH.md).
+If PPSA99997 is in use, substitute an unused development title ID in the commands and paths.
 
-## Copy and launch
+## Option A — Install an exFAT image from USB
 
-1. Extract the ZIP and keep the entire PPSA folder.
-2. Copy the folder into the application directory configured in your existing homebrew manager. If it uses /data/homebrew, the resulting path is /data/homebrew/PPSAxxxxx.
-3. Refresh the application list or register the folder in that manager, then launch DeepStore Native.
+1. Install the exFAT utilities and package the extracted app:
 
-## Verify the demo
+   ```bash
+   sudo apt install exfatprogs
+   sudo bash make-deepstore-exfat.sh build-usb/PPSA99997 DeepStore.exfat
+   ```
 
-- Choose a language and restart to check that the choice persists.
-- Browse with the directional pad, open a listing with Cross and search with Square.
-- Open Options with L3 and check the internal resolution and the storage picker.
-- Try a USB device if available and report the model, firmware, app commit and observed results in GitHub Issues.
+2. Use an exFAT USB drive. If formatting is necessary, back up its files and confirm you selected the correct drive. Formatting erases its contents.
+3. Create a folder named `homebrew` at the root of the drive and copy the image to `homebrew/DeepStore.exfat`. Eject the drive once copying finishes.
+4. Insert the drive while ShadowMount+ is active. Check for its installation notification and look for DeepStore on the home screen.
 
-The Windows preview has passed its navigation smoke test. PS5 launch, 4K performance and end-to-end transfers still need confirmation on hardware.
+This follows the [Padrino Store image layout](https://github.com/B4ckd0orl/Padrino-Store#instalación). The packager puts the app files at the root of the volume and checks its filesystem. Installation of this DeepStore image still needs validation on a physical PS5.
+
+## Option B — Copy the application folder from USB
+
+1. Copy the complete extracted `PPSA99997` folder to `homebrew/PPSA99997` on the USB drive.
+2. On the console, use your existing homebrew file manager to copy that entire folder to the configured app directory. If your manager uses `/data/homebrew`, the result is `/data/homebrew/PPSA99997/eboot.bin`.
+3. Refresh the app list or register the folder in the launcher, then launch DeepStore Native.
+
+## First launch
+
+- Choose a language and browse with the directional pad.
+- Press Cross to open project details and Square to search.
+- Press L3 to open options and check the storage picker.
+
+If the image is not detected, check the exact `homebrew/DeepStore.exfat` path and confirm ShadowMount+ is active. Include your firmware, app commit and observed results in [GitHub Issues](https://github.com/DeepStore-PS5/DeepStore-Native/issues). Keep credentials and pairing codes out of reports.
