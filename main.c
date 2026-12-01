@@ -191,6 +191,31 @@ static void cover_art(SDL_Renderer *renderer,SDL_Texture *texture,SDL_Rect sourc
     SDL_RenderGeometry(renderer,texture,vertices,SDL_arraysize(vertices),indices,SDL_arraysize(indices));
 }
 
+enum { SCENE_W=960, SCENE_H=336, SCENE_COLS=2, SCENE_PAGE=12 };
+static const int banner_slots[]={
+#include "catalog-ps5-banners.inc"
+};
+static SDL_Texture *scene_for(SDL_Renderer *renderer,int index,SDL_Rect *source)
+{
+    static int loaded_page=-1;
+    static SDL_Texture *scenes;
+    const int first_ps5=count-(int)SDL_arraysize(ps5_game_art);
+    if(index<first_ps5 || index>=count)return NULL;
+    const int slot=banner_slots[index-first_ps5];
+    if(slot<0)return NULL;
+    const int page=slot/SCENE_PAGE;
+    if(page!=loaded_page){
+        char filename[32];
+        SDL_snprintf(filename,sizeof(filename),"ps5-banner-%d.bmp",page);
+        if(scenes)SDL_DestroyTexture(scenes);
+        scenes=load_art(renderer,filename);
+        loaded_page=page;
+    }
+    const int tile=slot%SCENE_PAGE;
+    *source=(SDL_Rect){tile%SCENE_COLS*SCENE_W,tile/SCENE_COLS*SCENE_H,SCENE_W,SCENE_H};
+    return scenes;
+}
+
 static void cover(SDL_Renderer *renderer,SDL_Texture *font,SDL_Texture *atlas,int index,SDL_Rect destination)
 {
     const int firstPS5=(int)(sizeof(catalog)/sizeof(catalog[0])-sizeof(ps5_game_art)/sizeof(ps5_game_art[0]));
@@ -208,6 +233,20 @@ static void cover(SDL_Renderer *renderer,SDL_Texture *font,SDL_Texture *atlas,in
             SDL_Rect clip={slot%8*PS5_COVER_W,slot/8*PS5_COVER_H,
                            PS5_COVER_W,PS5_COVER_H};
             cover_art(renderer,page,clip,destination);
+            return;
+        }
+        SDL_Rect scene;
+        SDL_Texture *photo=scene_for(renderer,index,&scene);
+        if(photo){
+            const int portrait=scene.h*PS5_COVER_W/PS5_COVER_H;
+            scene.x+=(scene.w-portrait)/2;
+            scene.w=portrait;
+            cover_art(renderer,photo,scene,destination);
+            if(ps5_strip){
+                const int strip=destination.h*PS5_COVER_STRIP_H/PS5_COVER_H;
+                cover_art(renderer,ps5_strip,(SDL_Rect){0,0,PS5_COVER_W,PS5_COVER_STRIP_H},
+                    (SDL_Rect){destination.x,destination.y,destination.w,strip});
+            }
             return;
         }
         artIndex=-1;
@@ -750,43 +789,29 @@ static SDL_Rect catalog_card(int position)
 {
     return (SDL_Rect){38+position*155,382,146,181};
 }
-static const int banner_slots[]={
-#include "catalog-ps5-banners.inc"
-};
-
 static void selected_banner(SDL_Renderer *renderer,SDL_Texture *font,SDL_Texture *hero,
                             SDL_Texture *covers,int index,Uint32 now,int show_action)
 {
-    static int selected=-2,page=-1;
+    static int selected=-2;
     static Uint32 changed;
-    static SDL_Texture *scenes;
     if(index!=selected){
         selected=index;
         changed=now;
     }
     const float appear=reduced_motion?1.0f:ease((float)(now-changed)/240.0f);
     const int first_ps5=count-(int)SDL_arraysize(ps5_game_art);
-    const int slot=index>=first_ps5?banner_slots[index-first_ps5]:-1;
-    enum { SCENE_W=960, SCENE_H=336, SCENE_COLS=2, SCENE_PAGE=12 };
-    if(slot>=0 && page!=slot/SCENE_PAGE){
-        char filename[32];
-        page=slot/SCENE_PAGE;
-        SDL_snprintf(filename,sizeof(filename),"ps5-banner-%d.bmp",page);
-        if(scenes)SDL_DestroyTexture(scenes);
-        scenes=load_art(renderer,filename);
-    }
+    SDL_Rect scene;
+    SDL_Texture *scenes=scene_for(renderer,index,&scene);
     fill(renderer,0,0,WIDTH,350,13,14,20);
     const int slide=(int)(18.0f*(1.0f-appear));
     SDL_Rect image={149+slide,0,WIDTH-149,350};
     SDL_Rect art_clip={149,0,WIDTH-149,350};
     SDL_RenderSetClipRect(renderer,&art_clip);
-    if(slot>=0&&scenes){
-        int tile=slot%SCENE_PAGE;
+    if(scenes){
         const float phase=(float)(now%18000)/18000.0f;
         const float drift=reduced_motion?0.5f:ease(phase<0.5f?phase*2.0f:(1.0f-phase)*2.0f);
         const int pan=(int)(7.0f+22.0f*drift);
-        SDL_Rect clip={tile%SCENE_COLS*SCENE_W+pan,tile/SCENE_COLS*SCENE_H+6,
-                       SCENE_W-36,SCENE_H-12};
+        SDL_Rect clip={scene.x+pan,scene.y+6,scene.w-36,scene.h-12};
         SDL_RenderCopy(renderer,scenes,&clip,&image);
     }else{
         if(hero)SDL_RenderCopy(renderer,hero,NULL,&image);

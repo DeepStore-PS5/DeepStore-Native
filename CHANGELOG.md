@@ -8,3 +8,8 @@
 - The font atlas and text layout support accented French and Polish letters. Navigation tabs size to their translated labels.
 
 The Windows builds passed navigation smoke tests. The public build remains a demonstration edition. PS5 hardware validation is tracked in the [development roadmap](https://github.com/users/DeepStore-PS5/projects/1/views/1).
+
+## Artwork fallback update
+
+- Game entries can use a cropped screenshot as cover artwork when a dedicated cover is unavailable.
+- The full local catalogue has 122 screenshot banners and adds publisher artwork for six homebrew projects. The public Windows release remains the demonstration build.
